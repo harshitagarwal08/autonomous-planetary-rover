@@ -89,3 +89,30 @@ def test_invalid_action_does_not_change_rover_state(
 
     assert rover.position == Position(1, 1)
     assert rover.last_result is None
+
+
+def test_sense_updates_rover_knowledge() -> None:
+    environment = Environment(
+        width=5,
+        height=4,
+        obstacles=frozenset({Position(2, 1)}),
+    )
+    rover = Rover(environment, Position(1, 1))
+
+    observation = rover.sense()
+
+    assert observation.right.position == Position(2, 1)
+    assert observation.right.traversable is False
+    assert rover.knowledge.is_traversable(Position(2, 1)) is False
+    assert rover.knowledge.is_traversable(Position(3, 1)) is None
+
+
+def test_sense_uses_current_rover_position() -> None:
+    environment = Environment(width=5, height=4)
+    rover = Rover(environment, Position(1, 1))
+
+    rover.execute(Action.UP)
+    observation = rover.sense()
+
+    assert observation.down.position == Position(1, 1)
+    assert rover.knowledge.is_traversable(Position(1, 1)) is True

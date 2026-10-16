@@ -4,16 +4,22 @@ from dataclasses import dataclass, field
 
 from rover.actions import Action
 from rover.environment import Environment
+from rover.knowledge import RoverKnowledge
 from rover.movement import MovementResult, attempt_move
 from rover.position import Position
+from rover.sensing import SensorObservation, observe
 
 
 @dataclass(slots=True)
 class Rover:
-    """Maintain a rover's position within an environment."""
+    """Maintain a rover's position and knowledge of its environment."""
 
     environment: Environment
     position: Position
+    knowledge: RoverKnowledge = field(
+        default_factory=RoverKnowledge,
+        init=False,
+    )
     _last_result: MovementResult | None = field(
         default=None,
         init=False,
@@ -48,3 +54,9 @@ class Rover:
         self._last_result = result
 
         return result
+
+    def sense(self) -> SensorObservation:
+        """Observe adjacent cells and update the rover's knowledge."""
+        observation = observe(self.position, self.environment)
+        self.knowledge.update(observation)
+        return observation
