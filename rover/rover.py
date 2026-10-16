@@ -25,6 +25,7 @@ class Rover:
         init=False,
         repr=False,
     )
+    visited: set[Position] = field(init=False)
 
     def __post_init__(self) -> None:
         """Validate the rover's initial state."""
@@ -36,6 +37,8 @@ class Rover:
 
         if not self.environment.is_traversable(self.position):
             raise ValueError("initial position must be traversable")
+
+        self.visited = {self.position}
 
     @property
     def last_result(self) -> MovementResult | None:
@@ -51,6 +54,8 @@ class Rover:
         )
 
         self.position = result.position
+        if result.moved:
+            self.visited.add(self.position)
         self._last_result = result
 
         return result
