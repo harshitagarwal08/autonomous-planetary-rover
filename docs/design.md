@@ -232,25 +232,19 @@ Action validity does not imply successful execution.
 
 ## 4.3 Cell State
 
-The initial environment represents cells using states such as:
+The environment and the rover's World Model represent different information about a cell.
 
-$$
-K=
-\{
-unknown,
-free,
-obstacle,
-goal
-\}.
-$$
+In the Environment, a cell is either traversable or non-traversable.
 
-The exact interpretation depends on whether the state represents environmental reality or rover knowledge.
+For the rover's World Model, a cell can have one of three knowledge states:
 
-The World Model uses `unknown` to represent information that the rover has not established.
+- `true`: known to be traversable;
+- `false`: known to be non-traversable;
+- `unknown`: its traversability is not currently known.
 
-An unknown cell in the World Model does not imply that the actual Environment contains an unknown cell.
+The destination is not a cell state. It is a position supplied as an external mission input.
 
----
+Therefore, destination status and traversability are separate properties.
 
 ## 4.4 Observation
 
@@ -281,51 +275,26 @@ An Observation represents sensor output, not the complete environment.
 
 ## 4.5 World Model
 
-The World Model represents the rover's internal knowledge.
+The World Model represents the rover's accumulated knowledge about the environment.
 
-Conceptually:
-
-$$
-M_t:W\rightarrow K.
-$$
-
-Unobserved locations may have:
+Let:
 
 $$
-M_t(p)=unknown.
+M_t:W\rightarrow\{\text{true},\text{false},\text{unknown}\}
 $$
 
-The World Model is updated using observations:
+where:
 
-$$
-M_{t+1}
-=
-update(M_t,O_t).
-$$
+- $W$ is the set of valid environment positions;
+- `true` means known traversable;
+- `false` means known non-traversable;
+- `unknown` means traversability is not known.
 
-For an observation containing:
+The implementation uses a sparse mapping. A position absent from the mapping is treated as unknown.
 
-$$
-O_t(p_i)=k_i,
-$$
+The World Model is updated using observations received through the sensing process.
 
-the update establishes:
-
-$$
-M_{t+1}(p_i)=k_i.
-$$
-
-Cells not contained in the observation remain unchanged:
-
-$$
-p\notin dom(O_t)
-\Rightarrow
-M_{t+1}(p)=M_t(p).
-$$
-
-The World Model is the authoritative representation of the rover's accumulated environmental knowledge.
-
----
+It does not directly inspect the complete Environment state.
 
 ## 4.6 Plan
 
@@ -358,100 +327,111 @@ Failure to find a plan must not be represented ambiguously as a successful empty
 
 ## 4.7 Execution Result
 
-An Execution Result represents the outcome of attempting an Action.
+An execution result represents the outcome of attempting a movement action.
 
-Conceptually:
-
-```text
-ExecutionResult
-├── action
-├── status
-└── resulting_position
-```
-
-The initial status space may include:
+The current implementation represents this result using:
 
 $$
-\{
-success,
-blocked
-\}.
+X=(p,m)
 $$
 
-The exact representation may evolve as execution requirements become more detailed.
+where:
 
-An Action remains distinct from its result:
+- $p$ is the resulting rover position;
+- $m$ indicates whether the rover changed position.
 
-$$
-Action\neq ExecutionResult.
-$$
+The implementation uses the `MovementResult` data structure.
 
----
+An unsuccessful movement attempt does not change the rover's position.
 
 ## 4.8 Rover State
 
-The initial Rover State is:
+The rover maintains its operational state.
 
-$$
-R_t=(p_t,g)
-$$
+For the current implementation, its state includes:
 
-where:
+- current position;
+- internal World Model;
+- last movement result;
+- visited positions.
 
-- \(p_t\) is the current rover position,
-- \(g\) is the destination.
+The rover does not own the destination.
 
-Conceptually:
+The destination is supplied externally when goal-directed autonomy or simulation execution is initiated.
 
-```text
-RoverState
-├── position : Position
-└── goal     : Position
-```
-
-The environment imposes:
-
-$$
-p_t\in W\setminus O
-$$
-
-for a valid rover state.
-
----
+The current position must always be a valid traversable position in the Environment.
 
 ## 4.9 Environment State
 
-The initial environment can be represented by:
+The Environment represents the actual simulated world.
+
+For the initial implementation:
 
 $$
-E=(W,O,G)
+E=(W,B)
 $$
 
 where:
 
-- \(W\subset\mathbb Z^2\) is the set of valid cells,
-- \(O\subseteq W\) is the obstacle set,
-- \(G\in W\) is the goal.
+- $W$ is the finite set of positions in the grid;
+- $B$ is the set of non-traversable positions.
 
-Therefore:
-
-$$
-O\subseteq W
-$$
-
-and:
+The set of traversable positions is:
 
 $$
-G\in W.
+T=W\setminus B
 $$
 
-The rover position must satisfy:
+The Environment is authoritative when determining whether a position is within bounds or traversable.
+
+The Environment does not own the destination.
+
+## 4.10 Destination
+
+The destination is a position supplied as an external mission input.
+
+Let:
 
 $$
-p_t\in W\setminus O.
+g\in W
 $$
 
----
+where $g$ denotes the destination position.
+
+For the current implementation, a valid destination must satisfy:
+
+$$
+g\in T
+$$
+
+The destination is supplied to the goal-directed autonomy or simulation execution process.
+
+It is not owned by the Rover or Environment.
+
+The Environment may validate whether the supplied destination is within bounds and traversable.
+
+## 4.11 Simulation Result
+
+The simulation result represents the outcome of a completed simulation.
+
+The current implementation uses:
+
+$$
+S=(s,n)
+$$
+
+where:
+
+- $s$ is the simulation termination status;
+- $n$ is the number of autonomy cycles executed.
+
+The termination status is one of:
+
+- `DESTINATION_REACHED`
+- `EXPLORATION_EXHAUSTED`
+- `MAX_CYCLES_REACHED`
+
+The implementation represents this result using `SimulationResult` and `SimulationStatus`.
 
 # 5. Data Contracts
 
@@ -552,6 +532,58 @@ Successful movement must preserve the Environment's validity constraints.
 
 ---
 
+## 5.7 Simulation Contract
+
+The simulation runner accepts:
+
+$$
+(R,g,N)
+$$
+
+where:
+
+- $R$ is a Rover instance;
+- $g$ is the destination position;
+- $N$ is the maximum permitted number of autonomy cycles.
+
+The simulation runner validates:
+
+1. the supplied Rover is valid;
+2. the destination is a Position;
+3. the maximum cycle count is a positive integer;
+4. the destination is within the Environment bounds;
+5. the destination is traversable.
+
+The simulation repeatedly executes autonomy cycles until a termination condition is reached.
+
+The termination conditions are:
+
+**Destination reached**
+
+$$
+p_t=g
+$$
+
+**Exploration exhausted**
+
+No action is selected while the destination has not been reached.
+
+**Maximum cycles reached**
+
+$$
+n=N
+$$
+
+The termination precedence is:
+
+1. destination reached;
+2. exploration exhausted;
+3. maximum cycles reached.
+
+The cycle count represents the number of autonomy cycles actually executed.
+
+If the rover begins at the destination, the simulation terminates with zero executed cycles.
+
 # 6. Component Contracts
 
 ## 6.1 Environment
@@ -605,31 +637,40 @@ It does not directly inspect the Environment.
 
 ## 6.4 Planning
 
-Planning generates a Plan using the rover's available knowledge.
+The Planning component generates a route using the rover's internal World Model.
 
-$$
-Planning:
-(M,R,g)\rightarrow P.
-$$
+The current implementation uses Breadth-First Search (BFS).
 
-It must not directly inspect hidden Environment state.
+The planner considers only positions known to be traversable.
 
-It must not execute Actions.
+The planning result is represented by `PlanResult`.
 
----
+Its `actions` field has the following meaning:
 
-## 6.5 Controller
+- a tuple of Actions represents a currently known route;
+- `None` means no route can currently be generated from the available knowledge;
+- an empty tuple means the starting position is already the destination.
 
-The Controller selects the next Action from the current Plan and rover state.
+A missing route does not establish that the destination is physically unreachable. It establishes only that no route is currently known through the World Model.
 
-$$
-Controller:
-(P,R)\rightarrow a.
-$$
+The planner does not access the authoritative Environment state.
 
-It does not generate the route.
+## 6.5 Goal Decision
 
----
+The Goal Decision component determines the next action toward the supplied destination.
+
+The current implementation performs two operations:
+
+1. attempts to obtain a route through the Planner;
+2. if no route is currently available, attempts to select an exploration action.
+
+If a known route exists, the first action in that route is selected.
+
+Otherwise, the exploration mechanism attempts to move the rover toward a reachable frontier.
+
+The current implementation does not maintain a persistent plan between autonomy cycles.
+
+The Goal Decision component returns the next action or `None` when no action can currently be selected.
 
 ## 6.6 Rover
 
@@ -647,19 +688,21 @@ The Rover does not decide which route should be taken.
 
 ## 6.7 Simulation
 
-The Simulation coordinates component interaction and simulation progression.
+The Simulation component coordinates repeated execution of autonomy cycles.
 
-It is responsible for:
+Its responsibilities include:
 
-- advancing simulation steps,
-- invoking components in the appropriate order,
-- determining termination,
-- coordinating events and observability,
-- maintaining deterministic execution where required.
+- validating simulation inputs;
+- checking simulation termination conditions;
+- invoking the autonomy cycle;
+- counting executed cycles;
+- returning the simulation result.
 
-It should not absorb the domain responsibilities of the other components.
+The simulation runner does not independently perform sensing, knowledge updates, planning, action selection, or movement.
 
----
+Those responsibilities remain within the existing system components.
+
+The current implementation does not include event recording.
 
 # 7. State and Invariants
 

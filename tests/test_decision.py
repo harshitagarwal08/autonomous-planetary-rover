@@ -38,12 +38,25 @@ def test_select_action_skips_known_blocked_cell() -> None:
     assert select_action(rover) == Action.RIGHT
 
 
-def test_select_action_skips_visited_cell() -> None:
+def test_select_action_backtracks_through_visited_cells() -> None:
     rover = Rover(
-        environment=Environment(width=5, height=5),
-        position=Position(2, 2),
+        environment=Environment(
+            width=4,
+            height=3,
+            obstacles=frozenset(
+                {
+                    Position(1, 0),
+                    Position(1, 2),
+                }
+            ),
+        ),
+        position=Position(0, 0),
     )
-    rover.sense()
-    rover.visited.add(Position(2, 3))
 
-    assert select_action(rover) == Action.RIGHT
+    rover.sense()
+    rover.execute(Action.UP)
+    rover.sense()
+    rover.execute(Action.UP)
+    rover.sense()
+
+    assert select_action(rover) == Action.DOWN

@@ -1,24 +1,10 @@
 """Select rover actions using its stored knowledge."""
 
-from rover.actions import Action, displacement_for
+from rover.actions import Action
+from rover.exploration import select_exploration_action
 from rover.rover import Rover
 
 
 def select_action(rover: Rover) -> Action | None:
-    """Select an unvisited, known-traversable adjacent cell."""
-    for action in (Action.UP, Action.RIGHT, Action.DOWN, Action.LEFT):
-        displacement = displacement_for(action)
-        candidate = rover.position.translated(
-            displacement.x,
-            displacement.y,
-        )
-
-        if candidate in rover.visited:
-            continue
-
-        if rover.knowledge.is_traversable(candidate) is not True:
-            continue
-
-        return action
-
-    return None
+    """Select an action toward the nearest reachable unknown area."""
+    return select_exploration_action(rover)
